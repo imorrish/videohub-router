@@ -1,0 +1,24 @@
+[project]
+name = "videohub-router"
+version = "0.1.0"
+description = "Web-based router control for Blackmagic Design Videohub over the Videohub Ethernet Protocol."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.5",
+    "uvicorn[standard]>=0.58.0",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+videohub-router = "videohub_router.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]

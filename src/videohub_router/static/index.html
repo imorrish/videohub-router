@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Videohub Router</title>
+<style>
+  :root {
+    --bg: #0f172a;          /* slate-900 */
+    --panel: #1e293b;       /* slate-800 */
+    --panel-2: #273449;
+    --border: #334155;       /* slate-700 */
+    --text: #f1f5f9;        /* slate-100 */
+    --muted: #94a3b8;       /* slate-400 */
+    --accent: #3b82f6;      /* blue-500 */
+    --accent-soft: rgba(59, 130, 246, 0.18);
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --radius: 12px;
+    font-size: 15px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 { font-size: 1.15rem; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    font-size: 0.8rem; color: var(--muted);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,.6); }
+  .dot.off { background: var(--bad); }
+  .spacer { flex: 1; }
+  .hint { color: var(--muted); font-size: 0.8rem; }
+  main { padding: 20px 24px 40px; overflow-x: auto; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+    display: inline-block; min-width: min(100%, 720px);
+  }
+  table.matrix { border-collapse: separate; border-spacing: 3px; }
+  table.matrix th { font-weight: 500; font-size: 0.72rem; color: var(--muted); padding: 4px 6px; }
+  th.port-label { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  th.port-label:hover { color: var(--accent); }
+  td.cell {
+    width: 46px; height: 34px; border-radius: 7px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    cursor: pointer; transition: background .12s, border-color .12s, transform .06s;
+    padding: 0;
+  }
+  td.cell:hover { border-color: var(--accent); background: var(--accent-soft); }
+  td.cell:active { transform: scale(0.94); }
+  td.cell.active {
+    background: var(--accent); border-color: var(--accent);
+    box-shadow: 0 0 10px rgba(59,130,246,.45);
+  }
+  td.cell.locked { cursor: not-allowed; opacity: .55; }
+  .rowhead {
+    text-align: right; padding-right: 10px; white-space: nowrap;
+    max-width: 170px; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer; font-size: 0.78rem; color: var(--text);
+  }
+  .rowhead:hover { color: var(--accent); }
+  .legend { display: flex; gap: 18px; margin-top: 14px; font-size: 0.75rem; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+  .swatch.on { background: var(--accent); }
+  .swatch.idle { background: var(--panel-2); border: 1px solid var(--border); }
+  #editor {
+    position: fixed; inset: 0; background: rgba(2,6,23,.6);
+    display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  #editor.open { display: flex; }
+  .editor-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px 22px; width: 340px; box-shadow: 0 20px 50px rgba(0,0,0,.5);
+  }
+  .editor-card h2 { margin: 0 0 12px; font-size: 0.95rem; font-weight: 600; }
+  .editor-card input {
+    width: 100%; padding: 9px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font: inherit; outline: none;
+  }
+  .editor-card input:focus { border-color: var(--accent); }
+  .editor-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font: inherit; font-size: 0.82rem;
+    cursor: pointer; transition: border-color .12s, background .12s;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 18px; border-radius: 10px; font-size: 0.85rem;
+    transition: transform .25s ease; z-index: 20; max-width: 80vw;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  #toast.err { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Videohub Router</h1>
+  <span class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></span>
+  <span class="status-pill" id="deviceText">—</span>
+  <span class="spacer"></span>
+  <span class="hint">click a cell to route · click a port label to rename</span>
+</header>
+<main>
+  <div class="card">
+    <table class="matrix" id="matrix"></table>
+    <div class="legend">
+      <span><i class="swatch on"></i> routed</span>
+      <span><i class="swatch idle"></i> idle</span>
+    </div>
+  </div>
+</main>
+
+<div id="editor">
+  <div class="editor-card">
+    <h2 id="editorTitle">Rename port</h2>
+    <input id="editorInput" maxlength="64" autocomplete="off">
+    <div class="editor-actions">
+      <button class="btn" id="editorCancel">Cancel</button>
+      <button class="btn primary" id="editorSave">Save</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const matrixEl = document.getElementById('matrix');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const deviceText = document.getElementById('deviceText');
+const toastEl = document.getElementById('toast');
+const editor = document.getElementById('editor');
+const editorInput = document.getElementById('editorInput');
+const editorTitle = document.getElementById('editorTitle');
+
+let state = null;
+let editing = null; // {kind:'input'|'output', index, label}
+
+function toast(msg, isErr) {
+  toastEl.textContent = msg;
+  toastEl.className = isErr ? 'show err' : 'show';
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => (toastEl.className = ''), 2600);
+}
+
+function renderStatus() {
+  if (!state) return;
+  const connected = state.connected && state.device.present;
+  statusDot.className = 'dot ' + (connected ? 'on' : 'off');
+  statusText.textContent = state.mode === 'simulator'
+    ? 'simulator'
+    : (connected ? 'connected' : 'disconnected');
+  deviceText.textContent = state.device.model
+    ? `${state.device.model} · ${state.device.inputs}×${state.device.outputs}`
+    : 'no device';
+}
+
+function renderMatrix() {
+  if (!state) return;
+  const inputs = state.inputs, outputs = state.outputs;
+  const routes = state.routes, locks = state.locks;
+  const nIn = inputs.length, nOut = outputs.length;
+
+  let html = '<tr><th></th>';
+  for (const inp of inputs) html += `<th class="port-label" title="${esc(inp.label)}" data-kind="input" data-index="${inp.index}">${esc(inp.label || 'In ' + (inp.index+1))}</th>`;
+  html += '</tr>';
+
+  for (let r = 0; r < nOut; r++) {
+    const out = outputs[r];
+    html += `<tr><td class="rowhead port-label" title="${esc(out.label)}" data-kind="output" data-index="${out.index}">${esc(out.label || 'Out ' + (out.index+1))}${locks[r] !== 'U' ? ' 🔒' : ''}</td>`;
+    for (let c = 0; c < nIn; c++) {
+      const active = routes[r] === c;
+      const locked = locks[r] === 'L';
+      html += `<td class="cell${active ? ' active' : ''}${locked ? ' locked' : ''}" ` +
+              `data-out="${r}" data-in="${c}" ` +
+              `title="${esc(out.label || 'Out ' + (out.index+1))} ← ${esc(inputs[c].label || 'In ' + (c+1))}"></td>`;
+    }
+    html += '</tr>';
+  }
+  matrixEl.innerHTML = html;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+matrixEl.addEventListener('click', async (ev) => {
+  const label = ev.target.closest('.port-label');
+  if (label) {
+    editing = { kind: label.dataset.kind, index: +label.dataset.index };
+    editorTitle.textContent = `Rename ${label.dataset.kind === 'input' ? 'input' : 'output'} ${editing.index + 1}`;
+    editorInput.value = currentLabel(editing);
+    editor.classList.add('open');
+    editorInput.focus();
+    editorInput.select();
+    return;
+  }
+  const cell = ev.target.closest('td.cell');
+  if (!cell) return;
+  const out = +cell.dataset.out, inn = +cell.dataset.in;
+  try {
+    const res = await fetch('/api/route', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ output: out, input: inn })
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || `HTTP ${res.status}`);
+    }
+    applySnapshot(await res.json());
+  } catch (err) {
+    toast('Route failed: ' + err.message, true);
+  }
+});
+
+function currentLabel(edit) {
+  if (!state) return '';
+  return edit.kind === 'input'
+    ? (state.inputs[edit.index]?.label ?? '')
+    : (state.outputs[edit.index]?.label ?? '');
+}
+
+document.getElementById('editorCancel').addEventListener('click', () => editor.classList.remove('open'));
+editorInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') saveLabel(); if (ev.key === 'Escape') editor.classList.remove('open'); });
+document.getElementById('editorSave').addEventListener('click', saveLabel);
+
+async function saveLabel() {
+  if (!editing) return;
+  const label = editorInput.value.trim();
+  if (!label) { toast('Label cannot be empty', true); return; }
+  const url = editing.kind === 'input'
+    ? `/api/labels/input/${editing.index}`
+    : `/api/labels/output/${editing.index}`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ label })
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || `HTTP ${res.status}`);
+    }
+    applySnapshot(await res.json());
+    editor.classList.remove('open');
+    toast(`Renamed to “${label}”`);
+  } catch (err) {
+    toast('Rename failed: ' + err.message, true);
+  }
+}
+
+function applySnapshot(snap) {
+  state = snap;
+  renderStatus();
+  renderMatrix();
+}
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onmessage = (ev) => applySnapshot(JSON.parse(ev.data));
+  ws.onclose = () => { statusDot.className = 'dot off'; statusText.textContent = 'reconnecting…'; setTimeout(connectWS, 2000); };
+  ws.onerror = () => ws.close();
+}
+
+fetch('/api/state').then(r => r.json()).then(applySnapshot).catch(() => {});
+connectWS();
+</script>
+</body>
+</html>
