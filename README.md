@@ -11,6 +11,8 @@ Web-based router control for **Blackmagic Design Videohub** routers, speaking th
   the hardware or by another client appear instantly.
 - **Editable labels** — click any input or output port label to rename it; labels are written
   back to the router with `INPUT LABELS` / `OUTPUT LABELS` blocks.
+- **Config import/export** — the Export/Import menu at the top saves or restores the full
+  router configuration (all port labels + every route) as a JSON file.
 - **Hardware or simulator** — connect to a real Videohub server with `--host`, or run the
   built-in in-memory simulator for development and demos.
 - **Lock awareness** — outputs locked by other clients are shown and protected.
@@ -48,10 +50,30 @@ uv run videohub-router --host 192.168.1.50
 - `POST /api/labels/input/{index}` — `{"label": "VTR 1"}`
 - `POST /api/labels/output/{index}` — `{"label": "PGM"}`
 - `POST /api/locks/{index}` — `{"lock": "O" | "U" | "F"}`
+- `GET /api/config/export` — download the router configuration as a JSON file
+- `POST /api/config/import` — multipart upload of a config JSON file
 - `WS /ws` — pushes a fresh snapshot on every state change
 
 All endpoints return the updated snapshot. Indices are 0-based (protocol port 0 =
 chassis port 1), per the specification.
+
+## Configuration file format
+
+```json
+{
+  "videohub-router-config": 1,
+  "exported_at": "2026-12-29T04:13:53+00:00",
+  "device": {"model": "Simulated Videohub", "inputs": 16, "outputs": 16},
+  "input_labels": ["VTR 1", "..."],
+  "output_labels": ["PGM A", "..."],
+  "routes": [null, 3, null, "..."]
+}
+```
+
+`routes[n]` is the input index routed to output `n` (`null` = not routed). Import
+validates the file against the router's current size and writes only what differs;
+because the Ethernet protocol has no "disconnect" command, `null` routes are skipped
+when importing to hardware.
 
 ## Architecture
 
@@ -59,6 +81,7 @@ chassis port 1), per the specification.
 src/videohub_router/
 ├── protocol.py    # Videohub Ethernet Protocol block parser/encoder
 ├── state.py       # Shared RouterState model + JSON snapshot
+├── config.py      # JSON config export/import (labels + routes)
 ├── client.py       # Async TCP client for real hardware (ACK/NAK handling)
 ├── simulator.py    # In-memory simulated router (same interface)
 ├── app.py          # FastAPI: REST + WebSocket + static UI

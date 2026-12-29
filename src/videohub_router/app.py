@@ -8,12 +8,13 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, UploadFile, File, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .client import VideohubClient, VideohubConnectionError
+from .config import build_export
 from .protocol import ProtocolError
 from .simulator import SimulatorRouter
 
@@ -123,6 +124,39 @@ def create_app(backend) -> FastAPI:
         except ProtocolError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return hub.snapshot()
+
+    @app.get("/api/config/export")
+    async def export_config() -> Response:
+        """Download the full router configuration (labels + routes) as JSON."""
+        from datetime import datetime, timezone
+
+        payload = json.dumps(build_export(backend.state), indent=2)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        return Response(
+            content=payload,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="videohub-config-{stamp}.json"'
+            },
+        )
+
+    @app.post("/api/config/import")
+    async def import_config(file: UploadFile = File(...)) -> dict:
+        """Import a configuration JSON file (labels + routes)."""
+        try:
+            config = json.loads((await file.read()).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail=f"invalid JSON file: {exc}") from exc
+        try:
+            changed = await backend.apply_config(config)
+        except ProtocolError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except VideohubConnectionError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "imported": changed,
+            "state": hub.snapshot(),
+        }
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket) -> None:

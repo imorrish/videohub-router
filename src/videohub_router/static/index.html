@@ -46,6 +46,9 @@
   .dot.off { background: var(--bad); }
   .spacer { flex: 1; }
   .hint { color: var(--muted); font-size: 0.8rem; }
+  .menu { display: inline-flex; gap: 8px; align-items: center; }
+  .menu .btn { position: relative; }
+  #importFile { display: none; }
   main { padding: 20px 24px 40px; overflow-x: auto; }
   .card {
     background: var(--panel); border: 1px solid var(--border);
@@ -120,6 +123,11 @@
   <span class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">connecting…</span></span>
   <span class="status-pill" id="deviceText">—</span>
   <span class="spacer"></span>
+  <span class="menu">
+    <button class="btn" id="exportBtn" title="Download router configuration as JSON">Export config</button>
+    <button class="btn" id="importBtn" title="Import router configuration from a JSON file">Import config</button>
+    <input type="file" id="importFile" accept=".json,application/json">
+  </span>
   <span class="hint">click a cell to route · click a port label to rename</span>
 </header>
 <main>
@@ -287,6 +295,32 @@ function connectWS() {
 
 fetch('/api/state').then(r => r.json()).then(applySnapshot).catch(() => {});
 connectWS();
+
+// --- config export / import menu ---
+document.getElementById('exportBtn').addEventListener('click', () => {
+  window.location.href = '/api/config/export';
+});
+
+const importFile = document.getElementById('importFile');
+document.getElementById('importBtn').addEventListener('click', () => importFile.click());
+importFile.addEventListener('change', async () => {
+  const file = importFile.files[0];
+  importFile.value = '';
+  if (!file) return;
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch('/api/config/import', { method: 'POST', body: form });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+    applySnapshot(body.state);
+    const c = body.imported;
+    toast(`Imported ${file.name}: ${c.labels} label${c.labels === 1 ? '' : 's'}, ${c.routes} route${c.routes === 1 ? '' : 's'}` +
+          (c.skipped ? `, ${c.skipped} skipped (unroutable)` : ''));
+  } catch (err) {
+    toast('Import failed: ' + err.message, true);
+  }
+});
 </script>
 </body>
 </html>

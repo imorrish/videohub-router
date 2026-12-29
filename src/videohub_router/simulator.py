@@ -83,6 +83,30 @@ class SimulatorRouter:
     async def ping(self) -> bool:
         return True
 
+    async def apply_config(self, config: dict) -> dict:
+        """Import a configuration document into the simulated router."""
+        from .config import parse_config
+
+        input_labels, output_labels, routes = parse_config(config, self.state)
+        changed = {"labels": 0, "routes": 0, "skipped": 0}
+        for index, label in enumerate(input_labels):
+            if label != self.state.input_labels[index]:
+                self.state.input_labels[index] = label
+                changed["labels"] += 1
+        for index, label in enumerate(output_labels):
+            if label != self.state.output_labels[index]:
+                self.state.output_labels[index] = label
+                changed["labels"] += 1
+        for output, video_input in enumerate(routes):
+            if self.state.routes[output] != video_input:
+                self.state.routes[output] = video_input
+                if video_input is None:
+                    changed["skipped"] += 1
+                else:
+                    changed["routes"] += 1
+        await self._notify()
+        return changed
+
     async def request_dump(self) -> None:
         await self._notify()
 

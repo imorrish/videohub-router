@@ -253,6 +253,33 @@ class VideohubClient:
     async def ping(self) -> bool:
         return await self._command("PING", [])
 
+    async def apply_config(self, config: dict) -> dict:
+        """Import a configuration document, writing every difference to the router.
+
+        Returns a report of what changed. The protocol has no "disconnect"
+        command, so ``None`` routes in the config are skipped on hardware.
+        """
+        from .config import parse_config
+
+        input_labels, output_labels, routes = parse_config(config, self.state)
+        changed = {"labels": 0, "routes": 0, "skipped": 0}
+        for index, label in enumerate(input_labels):
+            if label != self.state.input_labels[index]:
+                await self.set_input_label(index, label)
+                changed["labels"] += 1
+        for index, label in enumerate(output_labels):
+            if label != self.state.output_labels[index]:
+                await self.set_output_label(index, label)
+                changed["labels"] += 1
+        for output, video_input in enumerate(routes):
+            if video_input is None:
+                changed["skipped"] += 1  # protocol cannot disconnect a route
+                continue
+            if self.state.routes[output] != video_input:
+                await self.route(output, video_input)
+                changed["routes"] += 1
+        return changed
+
     async def request_dump(self) -> None:
         """Ask the server to resend the complete status blocks."""
         await self._command("VIDEO OUTPUT ROUTING", [])
