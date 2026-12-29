@@ -57,10 +57,21 @@
   }
   table.matrix { border-collapse: separate; border-spacing: 3px; }
   table.matrix th { font-weight: 500; font-size: 0.72rem; color: var(--muted); padding: 4px 6px; }
-  th.port-label { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  th.port-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    height: 150px;
+    max-width: 24px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    vertical-align: bottom;
+    padding: 4px 2px;
+  }
   th.port-label:hover { color: var(--accent); }
   td.cell {
-    width: 46px; height: 34px; border-radius: 7px;
+    width: 42px; height: 42px; border-radius: 7px;
     background: var(--panel-2); border: 1px solid var(--border);
     cursor: pointer; transition: background .12s, border-color .12s, transform .06s;
     padding: 0;
