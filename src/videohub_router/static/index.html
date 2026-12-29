@@ -139,6 +139,43 @@
   }
   #toast.show { transform: translateX(-50%) translateY(0); }
   #toast.err { border-color: var(--bad); }
+  /* connect dialog */
+  #connectDlg {
+    position: fixed; inset: 0; background: rgba(2,6,23,.6);
+    display: none; align-items: center; justify-content: center; z-index: 11;
+  }
+  #connectDlg.open { display: flex; }
+  .connect-card { width: 430px; max-height: 84vh; overflow: auto; }
+  .connect-row { display: flex; flex-direction: column; gap: 8px; }
+  .connect-row input {
+    width: 100%; padding: 9px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font: inherit; outline: none;
+  }
+  .connect-row input:focus { border-color: var(--accent); }
+  .connect-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  .connect-section {
+    margin: 16px 0 8px; font-size: 0.72rem; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--muted); border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  #scanStatus { margin-top: 8px; min-height: 1em; }
+  .scan-hit {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+    border: 1px solid var(--border); border-radius: 8px; margin-top: 6px;
+    background: var(--bg); font-size: 0.82rem;
+  }
+  .scan-hit .grow { flex: 1; min-width: 0; }
+  .scan-hit .sub { color: var(--muted); font-size: 0.74rem; }
+  .device-row {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+    border: 1px solid var(--border); border-radius: 8px; margin-top: 6px;
+    background: var(--bg); font-size: 0.82rem;
+  }
+  .device-row.current { border-color: var(--accent); }
+  .device-row .grow { flex: 1; min-width: 0; }
+  .device-row .sub { color: var(--muted); font-size: 0.74rem; }
+  .device-row .btn { padding: 4px 10px; font-size: 0.75rem; }
 </style>
 </head>
 <body>
@@ -148,6 +185,7 @@
   <span class="status-pill" id="deviceText">—</span>
   <span class="spacer"></span>
   <span class="menu">
+    <button class="btn" id="connectBtn" title="Connect to a Videohub by IP address">Connect</button>
     <button class="btn" id="exportBtn" title="Download router configuration as JSON">Export config</button>
     <button class="btn" id="importBtn" title="Import router configuration from a JSON file">Import config</button>
     <input type="file" id="importFile" accept=".json,application/json">
@@ -172,6 +210,26 @@
       <button class="btn" id="editorCancel">Cancel</button>
       <button class="btn primary" id="editorSave">Save</button>
     </div>
+  </div>
+</div>
+
+<div id="connectDlg">
+  <div class="editor-card connect-card">
+    <h2>Connect to router</h2>
+    <div class="connect-row">
+      <input id="connectIp" placeholder="IP address (e.g. 192.168.1.50)" autocomplete="off" spellcheck="false">
+      <input id="connectName" placeholder="Friendly name (optional)" maxlength="64" autocomplete="off">
+    </div>
+    <div class="connect-actions">
+      <button class="btn primary" id="connectGo">Connect</button>
+      <button class="btn" id="scanBtn" title="Scan the local subnet for Videohub routers">Scann</button>
+      <span class="spacer"></span>
+      <button class="btn" id="connectCancel">Close</button>
+    </div>
+    <div id="scanStatus" class="hint"></div>
+    <div id="scanResults"></div>
+    <div class="connect-section">Remembered devices</div>
+    <div id="deviceList"><div class="hint">loading…</div></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -345,6 +403,146 @@ importFile.addEventListener('change', async () => {
     toast('Import failed: ' + err.message, true);
   }
 });
+
+// --- connect menu: remembered devices + subnet scan ---
+const connectDlg = document.getElementById('connectDlg');
+const connectIp = document.getElementById('connectIp');
+const connectName = document.getElementById('connectName');
+const connectGo = document.getElementById('connectGo');
+const scanBtn = document.getElementById('scanBtn');
+const scanStatus = document.getElementById('scanStatus');
+const scanResults = document.getElementById('scanResults');
+const deviceList = document.getElementById('deviceList');
+
+document.getElementById('connectBtn').addEventListener('click', () => {
+  connectDlg.classList.add('open');
+  scanStatus.textContent = '';
+  scanResults.innerHTML = '';
+  loadDevices();
+  connectIp.focus();
+});
+document.getElementById('connectCancel').addEventListener('click', () => connectDlg.classList.remove('open'));
+connectDlg.addEventListener('click', (ev) => { if (ev.target === connectDlg) connectDlg.classList.remove('open'); });
+connectIp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') doConnect(); });
+
+async function doConnect(ip, name) {
+  const address = (ip ?? connectIp.value).trim();
+  if (!address) { toast('Enter an IP address first', true); return; }
+  connectGo.disabled = true;
+  scanBtn.disabled = true;
+  scanStatus.textContent = `Connecting to ${address}…`;
+  try {
+    const res = await fetch('/api/connect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ ip: address, name: (name ?? connectName.value).trim() })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+    applySnapshot(body.state);
+    connectDlg.classList.remove('open');
+    connectName.value = '';
+    toast(`Connected to ${body.state.device.model || address}`);
+    loadDevices();
+  } catch (err) {
+    scanStatus.textContent = 'Connect failed: ' + err.message;
+    toast('Connect failed: ' + err.message, true);
+  } finally {
+    connectGo.disabled = false;
+    scanBtn.disabled = false;
+  }
+}
+connectGo.addEventListener('click', () => doConnect());
+
+scanBtn.addEventListener('click', async () => {
+  connectGo.disabled = true;
+  scanBtn.disabled = true;
+  scanStatus.textContent = 'Scanning local subnet for Videohub routers…';
+  scanResults.innerHTML = '';
+  try {
+    const res = await fetch('/api/scan', { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+    const hits = body.found || [];
+    if (!hits.length) {
+      scanStatus.textContent = `No Videohub routers answered on ${body.subnet}.`;
+      return;
+    }
+    scanStatus.textContent = `${hits.length} device${hits.length === 1 ? '' : 's'} found on ${body.subnet}:`;
+    for (const hit of hits) {
+      const row = document.createElement('div');
+      row.className = 'scan-hit';
+      const label = hit.videohub
+        ? `${hit.model || 'Videohub'}${hit.inputs ? ` · ${hit.inputs}×${hit.outputs}` : ''}`
+        : 'port open (not identified as Videohub)';
+      row.innerHTML = `<span class="grow"><strong>${esc(hit.ip)}</strong><br>` +
+                      `<span class="sub">${esc(label)}</span></span>`;
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'Connect';
+      btn.addEventListener('click', () => {
+        connectIp.value = hit.ip;
+        doConnect(hit.ip, hit.videohub ? (hit.model || '') : '');
+      });
+      row.appendChild(btn);
+      scanResults.appendChild(row);
+    }
+  } catch (err) {
+    scanStatus.textContent = 'Scan failed: ' + err.message;
+  } finally {
+    connectGo.disabled = false;
+    scanBtn.disabled = false;
+  }
+});
+
+async function loadDevices() {
+  try {
+    const res = await fetch('/api/devices');
+    const body = await res.json();
+    renderDevices(body.devices || [], body.current);
+  } catch (err) {
+    deviceList.innerHTML = `<div class="hint">Could not load devices: ${esc(err.message)}</div>`;
+  }
+}
+
+function renderDevices(devices, current) {
+  deviceList.innerHTML = '';
+  if (!devices.length) {
+    deviceList.innerHTML = '<div class="hint">No devices remembered yet — connect to one and it will be saved.</div>';
+    return;
+  }
+  for (const dev of devices) {
+    const isCurrent = current && current.ip === dev.ip;
+    const row = document.createElement('div');
+    row.className = 'device-row' + (isCurrent ? ' current' : '');
+    row.innerHTML = `<span class="grow"><strong>${esc(dev.name || dev.ip)}</strong><br>` +
+                    `<span class="sub">${esc(dev.ip)}${dev.port !== 9990 ? ':' + dev.port : ''}` +
+                    `${isCurrent ? ' · connected' : ''}</span></span>`;
+    const connectBtn2 = document.createElement('button');
+    connectBtn2.className = 'btn';
+    connectBtn2.textContent = 'Connect';
+    connectBtn2.addEventListener('click', () => {
+      connectIp.value = dev.ip;
+      connectName.value = dev.name || '';
+      doConnect(dev.ip, dev.name || '');
+    });
+    const forgetBtn = document.createElement('button');
+    forgetBtn.className = 'btn';
+    forgetBtn.textContent = 'Forget';
+    forgetBtn.title = 'Remove from remembered devices';
+    forgetBtn.addEventListener('click', async () => {
+      try {
+        await fetch(`/api/devices/${encodeURIComponent(dev.ip)}`, { method: 'DELETE' });
+        loadDevices();
+      } catch (err) {
+        toast('Forget failed: ' + err.message, true);
+      }
+    });
+    row.appendChild(connectBtn2);
+    row.appendChild(forgetBtn);
+    deviceList.appendChild(row);
+  }
+}
 </script>
 </body>
 </html>

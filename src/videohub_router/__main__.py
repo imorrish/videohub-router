@@ -9,6 +9,7 @@ import uvicorn
 
 from .app import create_app
 from .client import VideohubClient
+from .devices import DeviceStore
 from .simulator import SimulatorRouter
 
 
@@ -28,6 +29,12 @@ def main() -> None:
     )
     parser.add_argument("--web-host", default="0.0.0.0", help="web bind address")
     parser.add_argument("--web-port", type=int, default=8383, help="web port (default 8383)")
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="device-memory config.json path "
+        "(default ~/.videohub-router/config.json)",
+    )
     parser.add_argument("--verbose", action="store_true", help="debug logging")
     args = parser.parse_args()
 
@@ -43,7 +50,7 @@ def main() -> None:
         backend = SimulatorRouter(size=args.size)
         mode = f"simulator ({args.size}x{args.size})"
 
-    app = create_app(backend)
+    app = create_app(backend, store=DeviceStore(args.config))
     print(f"videohub-router: {mode} — web UI on http://{args.web_host}:{args.web_port}")
     uvicorn.run(app, host=args.web_host, port=args.web_port, log_level="info")
 

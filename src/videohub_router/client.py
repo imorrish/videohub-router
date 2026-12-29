@@ -45,6 +45,11 @@ class VideohubClient:
         """Register an async callback invoked after every state change."""
         self._subscribers.append(callback)
 
+    @property
+    def port(self) -> int:
+        """The TCP port the Videohub protocol is spoken on."""
+        return self._port
+
     async def connect(self) -> None:
         if not self._closed:
             return
