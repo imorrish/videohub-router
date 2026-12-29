@@ -65,6 +65,11 @@
   table.matrix th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
   table.matrix th.corner { left: 0; z-index: 3; }
   td.rowhead { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+  /* Cover the 3px border-spacing gaps so scrolled cells can't bleed through the sticky labels.
+     (th.port-label is rotate(180deg), but the symmetric shadow set maps onto itself.) */
+  table.matrix th { box-shadow: -3px 0 0 var(--panel), 3px 0 0 var(--panel), 0 -3px 0 var(--panel), 0 3px 0 var(--panel); }
+  table.matrix th.corner { box-shadow: 3px 0 0 var(--panel), 0 3px 0 var(--panel), 3px 3px 0 var(--panel); }
+  td.rowhead { box-shadow: -3px 0 0 var(--panel), 3px 0 0 var(--panel), 0 -3px 0 var(--panel), 0 3px 0 var(--panel); }
   th.port-label {
     writing-mode: vertical-lr;
     transform: rotate(180deg);
