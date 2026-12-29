@@ -15,7 +15,7 @@ Web-based router control for **Blackmagic Design Videohub** routers, speaking th
   router configuration (all port labels + every route) as a JSON file.
 - **Device memory + connect menu** — a `config.json` file remembers every router you have
   connected to (IP address, friendly name, port, last-connected time). The **Connect** menu
-  item opens a dialog with the remembered devices, a manual IP field, and a **Scann** button
+  item opens a dialog with the remembered devices, a manual IP field, and a **Scan** button
   that probes every host on the local subnet (the network carrying the default route) for a
   Videohub answering on TCP 9990. Connecting from the dialog hot-swaps the backend — no
   restart needed.
